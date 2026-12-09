@@ -60,6 +60,10 @@ type qubes struct {
 }
 
 func newQubes(t *testing.T) *qubes {
+	return newQubesWithFormat(t, "sha1")
+}
+
+func newQubesWithFormat(t *testing.T, format string) *qubes {
 	q := &qubes{t: t, bin: binDir(t), ai: t.TempDir(), auth: t.TempDir()}
 	q.agent = filepath.Join(q.ai, "lnd/fix-foo")
 	write(t, filepath.Join(q.ai, ".gitconfig"), "[user]\n\tname = Agent\n\temail = agent@ai\n[init]\n\tdefaultBranch = master\n")
@@ -67,9 +71,9 @@ func newQubes(t *testing.T) *qubes {
 		"\n[commit]\n\tgpgSign = true\n[init]\n\tdefaultBranch = master\n")
 	write(t, filepath.Join(q.auth, ".config/split-gh/config.json"), `{"qubes":{"ai":{"local_repos":["lnd"]}}}`)
 	github := filepath.Join(t.TempDir(), "lnd.git")
-	q.git(q.auth, "", "init", "--quiet", "--bare", github)
+	q.git(q.auth, "", "init", "--quiet", "--object-format="+format, "--bare", github)
 	seed := filepath.Join(t.TempDir(), "seed")
-	q.git(q.auth, "", "init", "--quiet", seed)
+	q.git(q.auth, "", "init", "--quiet", "--object-format="+format, seed)
 	write(t, filepath.Join(seed, "README"), "lnd\n")
 	q.git(q.auth, seed, "add", "README")
 	q.git(q.auth, seed, "commit", "--quiet", "-m", "Initial")
@@ -191,7 +195,13 @@ func (q *qubes) wrapGit(match, before, after string) string {
 }
 
 func TestSendApplyFlow(t *testing.T) {
-	q := newQubes(t)
+	for _, format := range []string{"sha1", "sha256"} {
+		t.Run(format, func(t *testing.T) { testSendApplyFlow(t, format) })
+	}
+}
+
+func testSendApplyFlow(t *testing.T, format string) {
+	q := newQubesWithFormat(t, format)
 	agent := filepath.Join(q.ai, "lnd/fix-foo")
 
 	// First send creates the worktree and branch, with signed commits.
@@ -210,7 +220,11 @@ func TestSendApplyFlow(t *testing.T) {
 	if q.authGit("rev-parse", "fix-foo^{tree}") != q.git(q.ai, agent, "rev-parse", "HEAD^{tree}") {
 		t.Fatal("trees differ")
 	}
-	if !strings.Contains(q.authGit("cat-file", "commit", "fix-foo"), "\ngpgsig ") {
+	signatureHeader := "\ngpgsig "
+	if format == "sha256" {
+		signatureHeader = "\ngpgsig-sha256 "
+	}
+	if !strings.Contains(q.authGit("cat-file", "commit", "fix-foo"), signatureHeader) {
 		t.Fatal("commit is not signed")
 	}
 	if q.authGit("log", "-1", "--format=%an <%ae> %ad", "refs/heads/fix-foo") != q.git(q.ai, agent, "log", "-1", "--format=%an <%ae> %ad") {

@@ -50,10 +50,42 @@ func TestParse(t *testing.T) {
 }
 
 func TestSplitKeepsText(t *testing.T) {
-	mbox := Separator + "a\n" + Separator + "b\nFrom 0000 not a separator\n"
-	patches, err := Split(mbox)
-	if err != nil || len(patches) != 2 || strings.Join(patches, "") != mbox {
-		t.Fatalf("%q %v", patches, err)
+	for _, width := range []int{40, 64} {
+		separator := zeroCommitSeparator(width)
+		mbox := separator + "a\n" + separator + "b\nFrom 0000 not a separator\n"
+		patches, err := Split(mbox)
+		if err != nil || len(patches) != 2 || strings.Join(patches, "") != mbox {
+			t.Fatalf("width %d: %q %v", width, patches, err)
+		}
+	}
+}
+
+func TestParseObjectFormats(t *testing.T) {
+	for _, width := range []int{40, 64} {
+		separator := zeroCommitSeparator(width)
+		h := Header{Repo: "project", Worktree: "fix", Branch: "fix", Base: strings.Repeat("a", width)}
+		want := []string{separator + "Subject: one\n\ntext\n\n", separator + "Subject: two\n\ntext\n"}
+		data, err := Encode(h, want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotHeader, got, err := Parse(data)
+		if err != nil || gotHeader != h || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("width %d: %+v %q %v", width, gotHeader, got, err)
+		}
+		otherWidth := 64
+		if width == 64 {
+			otherWidth = 40
+		}
+		wrong := strings.ReplaceAll(string(data), separator, zeroCommitSeparator(otherWidth))
+		if _, _, err := Parse([]byte(wrong)); err == nil {
+			t.Fatalf("width %d: accepted separators of the other object format", width)
+		}
+	}
+	for _, width := range []int{0, 39, 41, 63, 65} {
+		if _, err := Split(zeroCommitSeparator(width) + "Subject: invalid\n"); err == nil {
+			t.Errorf("accepted separator width %d", width)
+		}
 	}
 }
 
@@ -84,6 +116,7 @@ func TestVisible(t *testing.T) {
 
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(good))
+	f.Add([]byte(strings.ReplaceAll(strings.ReplaceAll(good, strings.Repeat("a", 40), strings.Repeat("a", 64)), Separator, zeroCommitSeparator(64))))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		h, patches, err := Parse(data)
 		if err != nil {
@@ -93,7 +126,7 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("accepted %+v with %d patches", h, len(patches))
 		}
 		for _, p := range patches {
-			if !strings.HasPrefix(p, Separator) {
+			if !strings.HasPrefix(p, zeroCommitSeparator(len(h.Base))) {
 				t.Fatalf("patch without separator: %q", p)
 			}
 		}

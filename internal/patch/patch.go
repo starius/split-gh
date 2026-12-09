@@ -30,8 +30,13 @@ import (
 
 const magic = "split-gh-patch 1"
 
-// Separator starts every patch; format-patch --zero-commit prints it.
+// Separator starts a SHA-1 patch; SHA-256 repositories use 64 zeros instead.
+// format-patch --zero-commit prints the repository's object ID width.
 const Separator = "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\n"
+
+func zeroCommitSeparator(width int) string {
+	return "From " + strings.Repeat("0", width) + " Mon Sep 17 00:00:00 2001\n"
+}
 
 // Header says where in gh-auth a patch belongs.
 type Header struct {
@@ -111,19 +116,29 @@ func Parse(data []byte) (Header, []string, error) {
 	if err := h.Check(); err != nil {
 		return h, nil, err
 	}
+	if !strings.HasPrefix(body, zeroCommitSeparator(len(h.Base))) {
+		return h, nil, errors.New("patch separator does not match the base commit's object format")
+	}
 	patches, err := Split(body)
 	return h, patches, err
 }
 
 // Split cuts format-patch output into one text per commit.
 func Split(mbox string) ([]string, error) {
-	if !strings.HasPrefix(mbox, Separator) {
+	separator := ""
+	for _, width := range []int{40, 64} {
+		if candidate := zeroCommitSeparator(width); strings.HasPrefix(mbox, candidate) {
+			separator = candidate
+			break
+		}
+	}
+	if separator == "" {
 		return nil, errors.New("no patches in file")
 	}
-	chunks := strings.Split(mbox[len(Separator):], "\n"+Separator)
+	chunks := strings.Split(mbox[len(separator):], "\n"+separator)
 	patches := make([]string, len(chunks))
 	for i, c := range chunks {
-		patches[i] = Separator + c
+		patches[i] = separator + c
 		if i < len(chunks)-1 {
 			patches[i] += "\n"
 		}

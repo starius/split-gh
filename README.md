@@ -43,6 +43,11 @@ GitHub CLI in `github`, and Git in each qube using repositories. Install `jq` in
 `agent` for `gh --jq`. Older GitHub CLI versions may lack some read commands;
 see [version notes and detailed installation](docs/install.md).
 
+Patch handoffs support Git repositories using either SHA-1 or SHA-256 object
+IDs. The agent and receiver must use the same object format and share the base
+commit; split-gh does not convert repositories between hash formats. Check a
+checkout's format with `git rev-parse --show-object-format`.
+
 Copy the trusted build to `agent` and, if different, `github`. For a Nix build:
 
 ```sh
