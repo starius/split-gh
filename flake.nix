@@ -1,7 +1,7 @@
 {
   description = "split-gh: GitHub for agents in Qubes, without giving them your credentials";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/674a2028661e550a97400c1cc992b9cca9a668a1";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a";
 
   outputs = { self, nixpkgs }:
     let
