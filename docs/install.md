@@ -38,7 +38,8 @@ requests fail there. GitHub's own package repository has a current gh.
 ## gh-auth
 
 Get the source into gh-auth, e.g. as a bundle: in `ai`, run
-`git bundle create /tmp/split-gh.bundle --all && qvm-move /tmp/split-gh.bundle`,
+`git bundle create /tmp/split-gh.bundle --all && qvm-copy /tmp/split-gh.bundle`
+and choose gh-auth in the transfer dialog,
 then in gh-auth run `git clone ~/QubesIncoming/ai/split-gh.bundle split-gh`.
 Review the code there, not in `ai`. **Do not copy a binary from ai.** Then
 build and install it:
@@ -104,8 +105,11 @@ Make the password and send a copy to `ai`:
 ```sh
 head -c 24 /dev/urandom | base64 > ~/.config/split-gh/ai.password
 chmod 600 ~/.config/split-gh/ai.password
-qvm-copy-to-vm ai ~/.config/split-gh/ai.password
+qvm-copy ~/.config/split-gh/ai.password
 ```
+
+Choose `ai` in the transfer dialog. AppVM examples use `qvm-copy` without a
+destination argument; select the destination manually.
 
 Put a GitHub token in `~/.config/split-gh/read-token` and run `chmod 600` on
 it. Prefer a fine-grained read-only token limited to the repositories you

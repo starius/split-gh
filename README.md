@@ -51,9 +51,12 @@ checkout's format with `git rev-parse --show-object-format`.
 Copy the trusted build to `agent` and, if different, `github`. For a Nix build:
 
 ```sh
-qvm-copy-to-vm agent result/bin/split-gh
-qvm-copy-to-vm github result/bin/split-gh
+qvm-copy result/bin/split-gh
 ```
+
+Select `agent` in the transfer dialog. Run the command again and select `github`
+if it is a separate destination. AppVM transfer commands take the file path;
+choose the destination qube manually in the dialog.
 
 In `github`, install the incoming binary, replacing `source` with the actual
 sender's name:
@@ -107,8 +110,10 @@ Create a client password and send it to `agent`:
 ```sh
 head -c 24 /dev/urandom | base64 > ~/.config/split-gh/agent.password
 chmod 600 ~/.config/split-gh/agent.password
-qvm-copy-to-vm agent ~/.config/split-gh/agent.password
+qvm-copy ~/.config/split-gh/agent.password
 ```
+
+Select `agent` in the transfer dialog.
 
 ### Create a GitHub token
 
