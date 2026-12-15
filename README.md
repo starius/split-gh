@@ -196,7 +196,6 @@ install -m 755 ~/QubesIncoming/source/split-gh ~/.local/bin/split-gh
 ln -sfn split-gh ~/.local/bin/gh
 ln -sfn split-gh ~/.local/bin/git-remote-split-gh
 export PATH="$HOME/.local/bin:$PATH"
-hash -r
 
 install -d -m 700 ~/.config/split-gh
 install -m 600 ~/QubesIncoming/github/agent.password ~/.config/split-gh/password
@@ -204,7 +203,7 @@ qvm-connect-tcp 8401:github:8401
 ```
 
 Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or your shell's startup
-file). Reload it in existing Bash terminals with `source ~/.bashrc` and `hash -r`.
+file). Reload it in existing Bash terminals with `source ~/.bashrc`.
 Verify:
 
 ```sh
@@ -404,7 +403,7 @@ for signing, history restrictions, and rollback behavior.
 | --- | --- |
 | Regular `gh` works, split-gh reports 404 or a GraphQL repository error | Test the token file directly in `github`; it can differ from your normal login. |
 | Token works directly, but the shim refuses the repository | Check `read_repos`, including the fork owner, and restart serve. |
-| `gh` does not describe split-gh | Check `command -v gh`, reload shell startup config, and run `hash -r`. |
+| `gh` does not describe split-gh | Check `command -v gh` and reload shell startup config. |
 | Nothing listens on local port 8401 | Start `qvm-connect-tcp 8401:github:8401` in `agent`. |
 | Forwarding exists but the service does not answer | Check the dom0 policy, the destination qube, and that serve is running. |
 | Request authentication fails | Check that the client password matches `github`'s configured password file. |
