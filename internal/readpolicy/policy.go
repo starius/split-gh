@@ -62,6 +62,7 @@ func allowedOwner(owner string, patterns []string) bool {
 }
 
 var commands = map[string]string{
+	"release download":   "pattern,output",
 	"project view":       "owner,format,jq,template",
 	"project item-list":  "owner,format,jq,template,limit,query,field,field-id",
 	"project field-list": "owner,format,jq,template,limit",
@@ -92,8 +93,9 @@ func containsForbiddenScope(value string) bool {
 func shortFlag(command, name string) string {
 	common := map[string]string{"R": "repo", "L": "limit", "q": "jq", "t": "template"}
 	per := map[string]map[string]string{
-		"api":     {"X": "method", "H": "header", "f": "raw-field", "F": "field"},
-		"pr view": {"c": "comments"}, "issue view": {"c": "comments"},
+		"release download": {"p": "pattern", "O": "output"},
+		"api":              {"X": "method", "H": "header", "f": "raw-field", "F": "field"},
+		"pr view":          {"c": "comments"}, "issue view": {"c": "comments"},
 		"pr list":    {"a": "assignee", "A": "author", "B": "base", "H": "head", "d": "draft", "l": "label", "s": "state", "S": "search"},
 		"issue list": {"a": "assignee", "A": "author", "l": "label", "s": "state", "S": "search", "m": "milestone"},
 		"run list":   {"b": "branch", "c": "commit", "e": "event", "s": "status", "u": "user", "w": "workflow"},
@@ -141,6 +143,12 @@ func NormalizeGlobal(argv []string) ([]string, error) {
 	normalized := append([]string{}, argv[:2]...)
 	normalized = append(normalized, opts...)
 	return append(normalized, argv[2:]...), nil
+}
+
+// IsReleaseDownload takes normalized arguments. On the server, only use
+// the checked command returned by Parse to select the larger transfer limits.
+func IsReleaseDownload(args []string) bool {
+	return len(args) >= 2 && args[0] == "release" && args[1] == "download"
 }
 
 func Parse(argv []string, repo, branch string, allowed []string) ([]string, error) {
@@ -193,6 +201,7 @@ func Parse(argv []string, repo, branch string, allowed []string) ([]string, erro
 	delete(flags, "jq")
 	var pos, opts []string
 	scoped := false
+	hasPattern := false
 	for i := start; i < len(argv); i++ {
 		a := argv[i]
 		if !strings.HasPrefix(a, "-") || a == "-" {
@@ -265,6 +274,13 @@ func Parse(argv []string, repo, branch string, allowed []string) ([]string, erro
 			return nil, errors.New("search scope qualifiers and boolean operators are not allowed")
 		}
 		switch name {
+		case "output":
+			if val != "-" {
+				return nil, errors.New("release downloads must go to stdout")
+			}
+			continue // Add the fixed output option once, below.
+		case "pattern":
+			hasPattern = true
 		case "repo":
 			canonical, ok := CanonicalRepo(val)
 			if !ok {
@@ -353,6 +369,13 @@ func Parse(argv []string, repo, branch string, allowed []string) ([]string, erro
 		}
 		return append([]string{"api", endpoint, "--method=GET"}, opts...), nil
 	}
+	if key == "release download" {
+		if len(pos) > 1 || len(pos) == 0 && !hasPattern {
+			return nil, errors.New("release download requires one tag or a pattern for the latest release")
+		}
+		// File names and overwrite options belong only in the agent qube.
+		opts = append(opts, "--output=-")
+	}
 	if key == "repo view" {
 		// gh resolves a bare name to the token owner's repository, so accept
 		// only OWNER/REPO naming the checked repository, and pass gh that.
@@ -363,7 +386,7 @@ func Parse(argv []string, repo, branch string, allowed []string) ([]string, erro
 	}
 	if !strings.HasPrefix(key, "search ") {
 		for _, term := range pos {
-			allowSlash := key == "pr view" || key == "pr diff" || key == "pr checks" || key == "workflow view" || key == "release view"
+			allowSlash := key == "pr view" || key == "pr diff" || key == "pr checks" || key == "workflow view" || key == "release view" || key == "release download"
 			if strings.ContainsAny(term, "\\\r\n:") || (!allowSlash && strings.Contains(term, "/")) {
 				return nil, errors.New("repository URLs and paths are not allowed as arguments")
 			}

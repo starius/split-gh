@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -30,12 +31,19 @@ func TestReadPathWithRealGH(t *testing.T) {
 		t.Fatalf("build: %s %v", out, err)
 	}
 	run := `{"id":42,"name":"CI","display_title":"CI","run_number":1,"run_attempt":1,"event":"push","status":"completed","conclusion":"failure","head_branch":"main","head_sha":"abc","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:01:00Z","html_url":"https://github.com/o/r/actions/runs/42","workflow_id":5}`
+	// A binary asset larger than the 16 MiB limit for ordinary commands.
+	asset := bytes.Repeat([]byte("binary\x00\xff\x1b[31m\r\n"), 1300000)
 	var server *httptest.Server
 	server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/meta"):
 			io.WriteString(w, `{"installed_version":"3.14.0"}`)
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/repos/o/r/releases/tags/v1"):
+			fmt.Fprintf(w, `{"tag_name":"v1","assets":[{"name":"app.zip","size":%d,"url":"%s/asset"}]}`, len(asset), server.URL)
+		case r.Method == "GET" && r.URL.Path == "/asset" && r.Header.Get("Accept") == "application/octet-stream":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write(asset)
 		case strings.HasSuffix(r.URL.Path, "/graphql"):
 			var p struct {
 				Query     string         `json:"query"`
@@ -47,6 +55,8 @@ func TestReadPathWithRealGH(t *testing.T) {
 				return
 			}
 			switch {
+			case strings.Contains(p.Query, "release"):
+				io.WriteString(w, `{"data":{"repository":{"release":null}}}`)
 			case strings.Contains(p.Query, "PullRequestProjectItems"):
 				io.WriteString(w, `{"data":{"repository":{"pullRequest":{"projectItems":{"totalCount":0,"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}`)
 			case strings.Contains(p.Query, "PullRequestByNumber"):
@@ -136,5 +146,16 @@ func TestReadPathWithRealGH(t *testing.T) {
 		if err != nil || !strings.Contains(string(out), tc.want) {
 			t.Errorf("gh %v: %q %v", tc.args, out, err)
 		}
+	}
+	dest := filepath.Join(root, "app.zip")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(clientDir, "gh"), "release", "download", "v1", "-p", "*.zip", "-O", dest)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("release download: %.200q %v", out, err)
+	}
+	if got, err := os.ReadFile(dest); err != nil || !bytes.Equal(got, asset) {
+		t.Fatalf("release download: got %d bytes, want %d identical bytes: %v", len(got), len(asset), err)
 	}
 }

@@ -21,8 +21,9 @@ import (
 	"split-gh/internal/wire"
 )
 
-// ghTimeout bounds all the gh runs of one request.
+// Bound all the gh runs of one request. Large assets can take longer.
 const ghTimeout = 60 * time.Second
+const downloadTimeout = 30 * time.Minute
 
 // serveGH answers POST /gh: one gh read, described by a wire.Request. A
 // refusal is an HTTP error with the reason as text. Once gh runs, the answer
@@ -86,11 +87,16 @@ func (q *qube) serveGH(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.RemoveAll(tmp)
 
-	ctx, cancel := context.WithTimeout(r.Context(), ghTimeout)
+	download := readpolicy.IsReleaseDownload(args)
+	timeout := ghTimeout
+	if download {
+		timeout = downloadTimeout
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.WriteHeader(http.StatusOK)
-	stream := &outputStream{out: w, rc: http.NewResponseController(w), cancel: cancel}
+	stream := &outputStream{budget: wire.OutputBudget{Download: download}, out: w, rc: http.NewResponseController(w), cancel: cancel}
 	code, err := q.runGH(ctx, stream, tmp, id, req, args, threadNumber)
 	outcome = fmt.Sprintf("exit %d", code)
 	if err != nil {
@@ -167,7 +173,7 @@ type outputStream struct {
 	out      io.Writer
 	rc       *http.ResponseController // nil in tests
 	cancel   context.CancelFunc       // stops gh
-	total    int
+	budget   wire.OutputBudget
 	overflow bool
 	broken   bool
 }
@@ -214,7 +220,7 @@ func (w frameWriter) Write(p []byte) (int, error) {
 	s := w.stream
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(p) > wire.MaxOutput-4096-s.total {
+	if !s.budget.Take(w.kind, int64(len(p)), 4096) {
 		s.overflow = true
 		s.cancel()
 		return 0, fmt.Errorf("output limit exceeded")
@@ -222,7 +228,6 @@ func (w frameWriter) Write(p []byte) (int, error) {
 	if err := s.frame(w.kind, p); err != nil {
 		return 0, err
 	}
-	s.total += len(p)
 	return len(p), nil
 }
 

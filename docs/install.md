@@ -288,7 +288,9 @@ them, and apply refuses it unless you pass `--force`.
 
 ## Limits and the audit log
 
-- gh: 60 requests a minute, 8 at once, and 60 s of gh for each.
+- gh: 60 requests a minute, 8 at once, normally 60 s and 16 MiB of output
+  per request. A release download gets 30 minutes and up to 2 GiB of asset
+  data. Its diagnostic output still counts against the ordinary limit.
 - git: 120 requests a minute, 4 at once, 30 minutes each, and a minute
   without data ends one. A fetch takes two to four requests, after one
   question.
@@ -317,6 +319,12 @@ move it aside.
   GraphQL query and prints one JSON object per review thread.
 - `--jq` runs in `ai` with the `jq` executable, because gh's jq can read
   environment variables, including the token. Install `jq` in `ai` if needed.
+- `gh release download` runs with `--output=-` in gh-auth. The shim handles
+  file paths, `--clobber` and `--skip-existing` in the agent qube. With
+  `-O` or a single literal asset name it sends one request. To determine
+  filenames for multiple assets or a glob, it first lists assets with
+  `gh release view`, then requests each matching asset separately.
+  Source archive generation with `--archive` is unsupported.
 - `gh run view` without a run or job ID shows the newest run on the checkout's
   branch, because serve can't prompt.
 - The shim finds the repository from `remote.<name>.gh-resolved`, then the

@@ -120,7 +120,7 @@ func (d *testDaemon) gh(t *testing.T, qube string, q wire.Request) answer {
 		return a
 	}
 	var stdout, stderr bytes.Buffer
-	code, err := wire.Receive(resp.Body, &stdout, &stderr)
+	code, err := wire.Receive(resp.Body, &stdout, &stderr, wire.OutputBudget{})
 	if err != nil {
 		t.Fatalf("broken answer: %v", err)
 	}

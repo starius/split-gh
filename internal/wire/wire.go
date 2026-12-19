@@ -10,6 +10,24 @@ import (
 
 const MaxRequest = 64 << 10
 const MaxOutput = 16 << 20
+const MaxAsset = 2 << 30
+
+// OutputBudget counts stdout and stderr together, except that a release
+// download gets a separate allowance for the bytes of one asset.
+type OutputBudget struct {
+	Download      bool
+	output, asset int64
+}
+
+// Take charges a frame, reserving space for the server's final error and status.
+func (b *OutputBudget) Take(kind byte, n int64, reserve int64) bool {
+	if b.Download && kind == 'o' {
+		b.asset += n
+		return b.asset <= MaxAsset
+	}
+	b.output += n
+	return b.output <= MaxOutput-reserve
+}
 
 // DecodeRequest strictly decodes the body of POST /gh: one JSON object with
 // known fields only, and version 1.
@@ -53,21 +71,17 @@ func Frame(w io.Writer, k byte, b []byte) error {
 
 // Receive copies the frames of an answer to out and errout, and returns the
 // exit status.
-func Receive(r io.Reader, out, errout io.Writer) (int, error) {
-	var total uint64
+func Receive(r io.Reader, out, errout io.Writer, budget OutputBudget) (int, error) {
+	// A frame length is untrusted. Stream even a large frame in bounded chunks.
+	buf := make([]byte, 32<<10)
+	var h [5]byte
 	for {
-		var h [5]byte
-		if _, e := io.ReadFull(r, h[:]); e != nil {
-			return 1, e
+		if _, err := io.ReadFull(r, h[:]); err != nil {
+			return 1, err
 		}
-		n := binary.BigEndian.Uint32(h[1:])
-		total += uint64(n)
-		if total > MaxOutput {
+		n := int64(binary.BigEndian.Uint32(h[1:]))
+		if !budget.Take(h[0], n, 0) {
 			return 1, errors.New("response too large")
-		}
-		b := make([]byte, n)
-		if _, e := io.ReadFull(r, b); e != nil {
-			return 1, e
 		}
 		switch h[0] {
 		case 'o', 'e':
@@ -75,16 +89,26 @@ func Receive(r io.Reader, out, errout io.Writer) (int, error) {
 			if h[0] == 'e' {
 				w = errout
 			}
-			if n, err := w.Write(b); err != nil {
-				return 1, err
-			} else if n != len(b) {
-				return 1, io.ErrShortWrite
+			for n > 0 {
+				chunk := buf[:min(n, int64(len(buf)))]
+				if _, err := io.ReadFull(r, chunk); err != nil {
+					return 1, err
+				}
+				if written, err := w.Write(chunk); err != nil {
+					return 1, err
+				} else if written != len(chunk) {
+					return 1, io.ErrShortWrite
+				}
+				n -= int64(len(chunk))
 			}
 		case 'x':
-			if len(b) != 1 {
+			if n != 1 {
 				return 1, errors.New("invalid exit status")
 			}
-			return int(b[0]), nil
+			if _, err := io.ReadFull(r, buf[:1]); err != nil {
+				return 1, err
+			}
+			return int(buf[0]), nil
 		default:
 			return 1, errors.New("invalid frame")
 		}

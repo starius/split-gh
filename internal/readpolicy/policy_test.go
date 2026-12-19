@@ -495,3 +495,27 @@ func TestRepositoryAPIReadRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseDownload(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{[]string{"releases/v1", "-p", "*.tar.gz", "-O-"}, "release download releases/v1 --pattern=*.tar.gz --output=- --repo=o/r"},
+		{[]string{"--pattern=foo", "-pbar"}, "release download --pattern=foo --pattern=bar --output=- --repo=o/r"},
+		{[]string{"v1", "-p", "--dir=/tmp"}, "release download v1 --pattern=--dir=/tmp --output=- --repo=o/r"},
+	} {
+		got, err := Parse(append([]string{"release", "download"}, tc.flags...), "o/r", "", []string{"o/*"})
+		if err != nil || strings.Join(got, " ") != tc.want {
+			t.Errorf("%v: %v, %v", tc.flags, got, err)
+		}
+	}
+	for _, flags := range [][]string{
+		{"-O", "/tmp/file"}, {"--output=-", "--output=file"}, {"-D."}, {"--dir=/tmp"},
+		{"--clobber"}, {"--skip-existing"}, {"--jq=env"}, {"-R", "o/other"}, {"v2"},
+	} {
+		if _, err := Parse(append([]string{"release", "download", "v1"}, flags...), "o/r", "", []string{"o/*"}); err == nil {
+			t.Errorf("accepted %v", flags)
+		}
+	}
+}

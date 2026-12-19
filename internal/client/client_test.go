@@ -19,6 +19,7 @@ import (
 // fakeServe stands in for split-gh serve. It records the requests and
 // answers each with the given status and body; a 200 answer is exit 0.
 type fakeServe struct {
+	reply    func(http.ResponseWriter, wire.Request)
 	mu       sync.Mutex
 	requests []wire.Request
 	auth     []string
@@ -41,6 +42,10 @@ func newFakeServe(t *testing.T) *fakeServe {
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
 		if f.status != http.StatusOK {
 			http.Error(w, f.body, f.status)
+			return
+		}
+		if f.reply != nil {
+			f.reply(w, q)
 			return
 		}
 		wire.Frame(w, 'x', []byte{0})

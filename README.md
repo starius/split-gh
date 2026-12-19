@@ -277,6 +277,23 @@ in both qubes and in `local_repos`.
 
 ## Everyday use
 
+### Download release assets
+
+In `agent`, choose a repository in `read_repos`. For example, save matching
+archives in a directory or print a single checksum file to stdout.
+
+```sh
+gh release download v1.0 -R example/project -p '*.tar.gz' -D downloads
+gh release download v1.0 -R example/project -p checksums.txt -O -
+```
+
+Omit the tag with `-p` to use the latest release. Repeat `-p` for multiple
+patterns, or give just a tag to download all its assets. Use `-O FILE` to
+rename a single download. Existing files require `--clobber` or
+`--skip-existing`. The shim saves files locally only after a successful
+transfer. Each asset can be up to 2 GiB. Update both the shim and
+`split-gh serve` to use this command.
+
 ### Read GitHub Projects
 
 Projects use the separate `read_projects` allowlist: `example/12` permits project

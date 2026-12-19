@@ -25,6 +25,7 @@ const About = `This gh is split-gh. The real gh runs in the user's gh-auth qube 
 read-only token, and most read commands work as usual: gh pr view, gh pr diff,
 gh pr checks, gh pr list, gh issue view, gh run view --log-failed,
 gh search ... --repo OWNER/REPO, and gh api repos/OWNER/REPO/... (GET only).
+Use gh release download TAG -p PATTERN to save release assets in this qube.
 For review threads with their resolved state, use gh pr threads NUMBER.
 gh project view, item-list, field-list, and list read projects in read_projects.
 git clone and git fetch from GitHub work too: through gh-auth for the
@@ -59,6 +60,15 @@ func Main(args []string) int {
 	if locallyRefusedWrite(args) {
 		fmt.Fprint(os.Stderr, "gh: that would write to GitHub, which only the user does.\n\n"+About)
 		return 1
+	}
+	var download *downloadArgs
+	if normalized, err := readpolicy.NormalizeGlobal(args); err == nil && readpolicy.IsReleaseDownload(normalized) {
+		download, err = parseDownload(normalized[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gh:", err)
+			return 1
+		}
+		args = download.argv(download.patterns)
 	}
 	cleanArgs, expression, hasJQ, e := readpolicy.ExtractClientJQ(args)
 	if e != nil {
@@ -108,7 +118,11 @@ func Main(args []string) int {
 	if repo == "" {
 		repo = repoFromAPIArgs(args)
 	}
-	code := ask(wire.Request{V: 1, Argv: args, Repo: repo, Branch: git("branch", "--show-current")}, output)
+	q := wire.Request{V: 1, Argv: args, Repo: repo, Branch: git("branch", "--show-current")}
+	if download != nil {
+		return download.run(q)
+	}
+	code := ask(q, output)
 	if jq != nil {
 		jqInput.Close()
 		if err := jq.Wait(); err != nil && code == 0 {
@@ -179,7 +193,7 @@ func ask(q wire.Request, out io.Writer) int {
 		}
 		return 1
 	}
-	code, err := wire.Receive(resp.Body, out, os.Stderr)
+	code, err := wire.Receive(resp.Body, out, os.Stderr, wire.OutputBudget{Download: readpolicy.IsReleaseDownload(q.Argv)})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gh: split-gh's answer broke off:", err)
 		return 1

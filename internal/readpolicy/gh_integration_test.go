@@ -202,8 +202,8 @@ func TestRealGHAcceptsAllowedFlags(t *testing.T) {
 	dir := t.TempDir()
 	values := map[string]string{"state": "open", "author": "alice", "assignee": "alice", "base": "main", "head": "topic", "label": "bug", "limit": "10", "search": "bug", "json": "number", "template": "{{.}}", "color": "never", "interval": "10", "milestone": "v1", "mention": "alice", "branch": "main", "commit": "abcdef", "event": "push", "status": "success", "user": "alice", "workflow": "ci.yml", "job": "1", "attempt": "1", "ref": "main", "repo": "o/r", "owner": "o", "sort": "created", "order": "asc", "committer": "alice", "filename": "file", "extension": "go", "language": "go"}
 	for command, flags := range commands {
-		if strings.HasPrefix(command, "project ") {
-			continue // Separate project allowlist and CLI test below.
+		if strings.HasPrefix(command, "project ") || command == "release download" {
+			continue // Download works without a login. See TestReadPathWithRealGH.
 		}
 		t.Run(command, func(t *testing.T) {
 			var allOptions []string
